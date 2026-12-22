@@ -18,13 +18,19 @@ static void die(const char *what) {
 
 static void write_text_file(const char *path, const char *text) {
     int fd = open(path, O_WRONLY | O_CLOEXEC);
+
     if (fd < 0)
         die(path);
     size_t length = strlen(text);
-    if (write(fd, text, length) != (ssize_t)length)
+
+    if (write(fd, text, length) != (ssize_t)length) {
         die(path);
-    if (close(fd) < 0)
+    }
+    
+
+    if (close(fd) < 0){
         die(path);
+    }
 }
 
 static void configure_user_namespace(void) {
@@ -42,20 +48,29 @@ static void usage(const char *program) {
 }
 
 static void setup_rootfs(const char *rootfs) {
-    if (mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL) < 0)
+    if (mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL) < 0) {
         die("make mounts private");
+    }
 
-    if (mount(rootfs, rootfs, NULL, MS_BIND | MS_REC, NULL) < 0)
+    if (mount(rootfs, rootfs, NULL, MS_BIND | MS_REC, NULL) < 0) {
         die("bind rootfs");
-    if (chdir(rootfs) < 0)
-        die("chdir rootfs");
-    if (chroot(".") < 0)
-        die("chroot");
-    if (chdir("/") < 0)
-        die("chdir /");
+    }
 
-    if (mount("proc", "/proc", "proc", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL) < 0)
+    if (chdir(rootfs) < 0) {
+        die("chdir rootfs");
+    }
+        
+    if (chroot(".") < 0) {
+        die("chroot");
+    }
+    
+    if (chdir("/") < 0) {
+        die("chdir /");
+    }
+
+    if (mount("proc", "/proc", "proc", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL) < 0) {
         die("mount /proc");
+    }     
 }
 
 int main(int argc, char **argv) {
@@ -68,28 +83,48 @@ int main(int argc, char **argv) {
             command_index = i + 1;
             break;
         }
-        if (strcmp(argv[i], "--root") == 0 && i + 1 < argc)
-            rootfs = argv[++i];
-        else if (strcmp(argv[i], "--hostname") == 0 && i + 1 < argc)
-            hostname = argv[++i];
-        else
-            usage(argv[0]);
-    }
-    if (!rootfs || command_index < 0 || command_index >= argc)
-        usage(argv[0]);
 
-    if (unshare(CLONE_NEWUSER) < 0)
+        if (strcmp(argv[i], "--root") == 0 && i + 1 < argc) {
+            rootfs = argv[++i];
+        }
+            
+
+        else if (strcmp(argv[i], "--hostname") == 0 && i + 1 < argc) {
+            hostname = argv[++i];
+        }
+            
+        else {
+            usage(argv[0]);
+        }
+            
+    }
+
+    if (!rootfs || command_index < 0 || command_index >= argc) {
+        usage(argv[0]);
+    }
+        
+
+    if (unshare(CLONE_NEWUSER) < 0) {
         die("unshare user namespace");
+    }
+
     configure_user_namespace();
 
-    if (unshare(CLONE_NEWNS | CLONE_NEWUTS | CLONE_NEWNET | CLONE_NEWIPC | CLONE_NEWPID) < 0)
+    if (unshare(CLONE_NEWNS | CLONE_NEWUTS | CLONE_NEWNET | CLONE_NEWIPC | CLONE_NEWPID) < 0) {
         die("unshare namespaces");
-    if (sethostname(hostname, strlen(hostname)) < 0)
+    }
+
+    if (sethostname(hostname, strlen(hostname)) < 0) {
         die("sethostname");
+    }
 
     pid_t child = fork();
-    if (child < 0)
+
+    if (child < 0) {
         die("fork PID-namespace init");
+    }
+        
+
     if (child == 0) {
         setup_rootfs(rootfs);
         execvp(argv[command_index], &argv[command_index]);
@@ -97,10 +132,14 @@ int main(int argc, char **argv) {
     }
 
     int status;
-    if (waitpid(child, &status, 0) < 0)
+    if (waitpid(child, &status, 0) < 0) {
         die("waitpid");
-    if (WIFEXITED(status))
+    }
+
+    if (WIFEXITED(status)) {
         return WEXITSTATUS(status);
+    }
+    
     if (WIFSIGNALED(status)) {
         fprintf(stderr, "command killed by signal %d\n", WTERMSIG(status));
         return 128 + WTERMSIG(status);
